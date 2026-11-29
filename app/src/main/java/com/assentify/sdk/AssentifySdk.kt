@@ -215,6 +215,7 @@ class AssentifySdk(
         language: String = Language.NON,
         stepId: Int? = null,
         enableSupportingDocument: Boolean = false,
+        faceActiveDocumentLiveness: Boolean = false,
     ): ScanPassportResult {
         if (isKeyValid) {
             if (ImageUtils.isLowCapabilities(context, this.environmentalConditions)) {
@@ -234,7 +235,7 @@ class AssentifySdk(
                     apiKey,
                     language
                 )
-                scanPassport.setStepId(stepId?.toString(),enableSupportingDocument)
+                scanPassport.setStepId(stepId?.toString(),enableSupportingDocument,faceActiveDocumentLiveness)
                 scanPassport.setScanPassportCallback(scanPassportCallback)
                 return ScanPassportResult.Auto(scanPassport)
             }
@@ -272,6 +273,7 @@ class AssentifySdk(
         language: String = Language.NON,
         stepId: Int? = null,
         enableSupportingDocument: Boolean = false,
+        faceActiveDocumentLiveness: Boolean = false,
     ): ScanIDCardResult {
         if (isKeyValid) {
             if (ImageUtils.isLowCapabilities(context, this.environmentalConditions)) {
@@ -290,7 +292,7 @@ class AssentifySdk(
                     scnIDCardCallback,
                     templatesByCountry, language
                 )
-                scanIDCard.setStepId(stepId?.toString(),enableSupportingDocument)
+                scanIDCard.setStepId(stepId?.toString(),enableSupportingDocument,faceActiveDocumentLiveness)
                 return ScanIDCardResult.Auto(scanIDCard);
             }
 

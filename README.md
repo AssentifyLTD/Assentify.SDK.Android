@@ -39,6 +39,9 @@ dependencies {
 
 ## Versions
 
+***1.0.0-Beta.76***
+1. *Supporting Document Liveness*
+
 ***1.0.0-Beta.75***
 1. *NFC Report Error*
 

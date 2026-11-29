@@ -586,7 +586,8 @@ fun PassportScanScreen(
                     val result = assentifySdk.startScanPassport(
                         activity,
                         flowEnv.extractedDataLanguage,
-                        enableSupportingDocument = true
+                        enableSupportingDocument = true,
+                        faceActiveDocumentLiveness = FlowController.getCurrentStep()!!.stepDefinition!!.customization.activeDocumentLiveness!!
                     )
 
                     val fm = activity.supportFragmentManager
