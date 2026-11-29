@@ -407,10 +407,10 @@ public class ScanIDCard extends CameraPreview implements RemoteProcessingCallbac
 
     }
 
-    public void setStepId(String stepId,boolean enableSupportingDocument) {
+    public void setStepId(String stepId,boolean enableSupportingDocument,boolean faceActiveDocumentLiveness) {
         if(enableSupportingDocument){
             this.stepId = "";
-            activeDocumentLiveness = true;
+            activeDocumentLiveness = faceActiveDocumentLiveness;
             performLivenessDocument = true;
             processMrz = true;
             storeCapturedDocument = true;

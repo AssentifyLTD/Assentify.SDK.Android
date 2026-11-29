@@ -391,11 +391,11 @@ public class ScanPassport extends CameraPreview implements RemoteProcessingCallb
         setEnvironmentalConditions(this.environmentalConditions);
     }
 
-    public void setStepId(String stepId,boolean enableSupportingDocument) {
+    public void setStepId(String stepId,boolean enableSupportingDocument,boolean faceActiveDocumentLiveness) {
         if(enableSupportingDocument){
             this.stepId = "";
             performLivenessDocument = true;
-            activeDocumentLiveness = true;
+            activeDocumentLiveness = faceActiveDocumentLiveness;
             processMrz = true;
             storeCapturedDocument = true;
             saveCapturedVideo = true;

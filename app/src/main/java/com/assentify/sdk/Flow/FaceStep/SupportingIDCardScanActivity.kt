@@ -706,7 +706,8 @@ fun IDCardScanScreen(
                         activity,
                         templatesByCountry = templatesByCountry,
                         flowEnv.extractedDataLanguage,
-                        enableSupportingDocument = true
+                        enableSupportingDocument = true,
+                        faceActiveDocumentLiveness = FlowController.getCurrentStep()!!.stepDefinition!!.customization.activeDocumentLiveness!!
                     )
 
                     val fm = activity.supportFragmentManager
