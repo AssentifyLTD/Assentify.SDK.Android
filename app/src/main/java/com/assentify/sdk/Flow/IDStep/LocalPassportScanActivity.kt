@@ -458,14 +458,13 @@ fun LocalPassportScanScreen(
                         )
                     }
 
-                    val result: LocalScanPassport = assentifySdk.startLocalScanPassport(
+                    val result = assentifySdk.startLocalScanPassport(
                         activity,
                         flowEnv.extractedDataLanguage,
                         stepId = FlowController.getCurrentStep()!!.stepDefinition!!.stepId
                     )
                     // result.setDocumentKind("lb")                // Lebanese passport rules; default: other_passport
 
-                    //result.LOCAL_LIVENESS_ENABLED = true;
                     val fm = activity.supportFragmentManager
                     val tx = fm.beginTransaction()
                     localScanPassport = result
