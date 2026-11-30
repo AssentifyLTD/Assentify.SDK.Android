@@ -405,7 +405,7 @@ public class LocalScanPassport extends CameraPreviewLocalMrz implements Language
     // true  = as before: flat hold -> light -> tilt -> verdict, then the MRZ is read.
     // false = the liveness is skipped: the passport is found, held flat (the flat hold, its still photo and its frames
     //         are kept for the MRZ), then the MRZ is read and sent at once. No light, no tilt, no verdict.
-    private static final boolean LOCAL_LIVENESS_ENABLED = true;
+    public  boolean LOCAL_LIVENESS_ENABLED = true;
 
     // ---- debug ----
     private static final boolean DEBUG_LOGS = false;                // TEMP: set false for release

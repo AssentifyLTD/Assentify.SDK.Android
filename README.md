@@ -39,6 +39,9 @@ dependencies {
 
 ## Versions
 
+***1.0.0-Beta.77***
+1. *Local MRZ Liveness Improvements*
+
 ***1.0.0-Beta.76***
 1. *Supporting Document Liveness*
 
