@@ -39,6 +39,9 @@ dependencies {
 
 ## Versions
 
+***1.0.0-Beta.78***
+1. *LiteRT Improvements*
+
 ***1.0.0-Beta.77***
 1. *Local MRZ Liveness Improvements*
 
