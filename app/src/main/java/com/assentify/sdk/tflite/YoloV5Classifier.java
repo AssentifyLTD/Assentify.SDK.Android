@@ -3,15 +3,12 @@ package com.assentify.sdk.tflite;
 import android.content.res.AssetManager;
 import android.graphics.Bitmap;
 import android.graphics.RectF;
-import android.os.Build;
 
 import  com.assentify.sdk.Core.Constants.ConstantsValues;
 import  com.assentify.sdk.Core.FileUtils.FileUtils;
 
 import org.tensorflow.lite.Interpreter;
 import org.tensorflow.lite.Tensor;
-import org.tensorflow.lite.gpu.GpuDelegate;
-import org.tensorflow.lite.nnapi.NnApiDelegate;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -52,19 +49,8 @@ public class YoloV5Classifier implements Classifier {
         try {
             Interpreter.Options options = (new Interpreter.Options());
             options.setNumThreads(NUM_THREADS);
-            if (isNNAPI) {
-                d.nnapiDelegate = null;
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    d.nnapiDelegate = new NnApiDelegate();
-                    options.addDelegate(d.nnapiDelegate);
-                    options.setNumThreads(NUM_THREADS);
-                    options.setUseNNAPI(true);
-                }
-            }
-            if (isGPU) {
-                GpuDelegate.Options gpu_options = new GpuDelegate.Options();
-                options.addDelegate(d.gpuDelegate);
-            }
+            // LiteRT 2.x removed GpuDelegate/NnApiDelegate from the Interpreter API;
+            // the Interpreter runs on CPU (XNNPACK). GPU requires the CompiledModel API.
             FileUtils fileUtils = new FileUtils();
             d.tfliteModel = fileUtils.loadModelFile(assetManager, modelFilename);
             d.tfLite = new Interpreter(d.tfliteModel, options);
@@ -136,13 +122,9 @@ public class YoloV5Classifier implements Classifier {
 
 
     private static final int NUM_THREADS = 1;
-    private static boolean isNNAPI = false;
-    private static boolean isGPU = false;
 
     private boolean isModelQuantized;
 
-    GpuDelegate gpuDelegate = null;
-    NnApiDelegate nnapiDelegate = null;
     private MappedByteBuffer tfliteModel;
     private final Interpreter.Options tfliteOptions = new Interpreter.Options();
     private Vector<String> labels = new Vector<String>();
