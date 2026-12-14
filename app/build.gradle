@@ -1,4 +1,4 @@
-apply plugin: 'com.android.library'
+apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 apply plugin: 'de.undercouch.download'
@@ -10,7 +10,7 @@ android {
     compileSdkVersion 36
     android.ndkVersion "27.0.12077973"
     defaultConfig {
-        //applicationId "com.assentify.sdk"
+        applicationId "com.assentify.sdk"
 
         minSdkVersion 24
         targetSdkVersion 36
@@ -171,7 +171,7 @@ dependencies {
     implementation "com.google.ai.edge.litert:litert:$litertVersion"          // replaces litert-api
     implementation "com.google.ai.edge.litert:litert-gpu:$litertVersion"
     implementation "com.google.ai.edge.litert:litert-support:$litertVersion"
-    implementation "com.google.ai.edge.litert:litert-metadata:$litertVersion"
+   // implementation "com.google.ai.edge.litert:litert-metadata:$litertVersion"
 
 }
 
