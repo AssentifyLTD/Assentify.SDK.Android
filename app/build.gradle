@@ -171,7 +171,7 @@ dependencies {
     implementation "com.google.ai.edge.litert:litert:$litertVersion"          // replaces litert-api
     implementation "com.google.ai.edge.litert:litert-gpu:$litertVersion"
     implementation "com.google.ai.edge.litert:litert-support:$litertVersion"
-    implementation "com.google.ai.edge.litert:litert-metadata:$litertVersion"
+   // implementation "com.google.ai.edge.litert:litert-metadata:$litertVersion"
 
 }
 
