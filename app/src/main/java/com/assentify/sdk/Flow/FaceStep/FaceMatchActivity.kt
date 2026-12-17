@@ -473,8 +473,8 @@ fun FaceMatchScanScreen(
                             faceMatchManual = result.data
                             tx.replace(container.id, result.data)
                         }
-
                         is FaceMatchResult.Auto -> {
+                            result.data.activeLivenessTimeoutMs = 180_000L;
                             isManual = false;
                             faceMatch = result.data
                             tx.replace(container.id, result.data)
