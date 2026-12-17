@@ -40,11 +40,17 @@ import com.assentify.sdk.CheckEnvironment.ImageBrightnessChecker;
 import com.assentify.sdk.ProcessingRHub.RemoteProcessingCallback;
 import com.assentify.sdk.RemoteClient.Models.ConfigModel;
 import com.assentify.sdk.RemoteClient.Models.StepDefinitions;
+import com.assentify.sdk.RemoteClient.RemoteClient;
 import com.assentify.sdk.tflite.Classifier;
 import com.assentify.sdk.tflite.FaceQualityCheck.FaceEventCallback;
 import com.assentify.sdk.tflite.FaceQualityCheck.FaceQualityCheck;
 import com.assentify.sdk.tflite.FaceQualityCheck.FrontalFaceChecker;
 
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -55,6 +61,13 @@ import java.util.concurrent.Executors;
 
 import kotlin.Pair;
 import kotlin.Unit;
+import okhttp3.MediaType;
+import okhttp3.MultipartBody;
+import okhttp3.RequestBody;
+import okhttp3.ResponseBody;
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
 
 
 public class FaceMatch extends CameraPreview implements RemoteProcessingCallback {
@@ -76,6 +89,8 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
 
     Boolean performPassiveLivenessFace;
     Boolean performPassiveLivenessFaceChanged = false;
+    // passive liveness value from the step config, restored after a timeout
+    private Boolean originalPerformPassiveLivenessFace = null;
 
     private Bitmap imageDuringActiveLiveness = null;
     Boolean saveCapturedVideo;
@@ -122,6 +137,14 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
     private int localLivenessLimit;
 
     private long lastProcessedTime = 0L;
+
+    // ---- Active liveness timeout ----
+    private static final long ACTIVE_LIVENESS_TIMEOUT_MS = 30_000L;
+    private final Handler activeLivenessTimeoutHandler = new Handler(Looper.getMainLooper());
+    private final Runnable activeLivenessTimeoutRunnable = this::onActiveLivenessTimeout;
+    private volatile boolean activeLivenessTimeoutArmed = false;
+    private volatile boolean timeoutUploadInFlight = false;
+    private volatile Bitmap lastFaceBitmap = null;
 
     public FaceMatch() {
     }
@@ -183,6 +206,9 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
 
             }
         }
+        if (originalPerformPassiveLivenessFace == null) {
+            originalPerformPassiveLivenessFace = performPassiveLivenessFace;
+        }
         if (this.performPassiveLivenessFace) {
             localLivenessLimit = 12;
         } else {
@@ -222,6 +248,13 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
             }
 
         }
+
+        // Arm the 30 s timeout on the first frame of an active liveness session
+        // (from the beginning, or after the switch to active liveness).
+        if (isActiveLivenessRunning() && !activeLivenessTimeoutArmed && !timeoutUploadInFlight) {
+            startActiveLivenessTimeout();
+        }
+
         if (faceQualityCheck == null) {
             faceQualityCheck = new FaceQualityCheck();
         }
@@ -314,6 +347,7 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
                 }
                 if(start){
                     highQualityBitmaps.add(normalImage);
+                    lastFaceBitmap = highQualityBitmaps.get(highQualityBitmaps.size() / 2);
                 }
                 setRectFCustomColor(ConstantsValues.DetectColor, environmentalConditions.getEnableDetect(), environmentalConditions.getEnableGuide(), start);
             } else {
@@ -441,20 +475,35 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
                     livenessCheckArray.clear();
                     BugsnagObject.INSTANCE.logInfo("Face match done with event  : " + eventName + BaseResponseDataModel.getResponse(),configModel);
                     if (eventName.equals(HubConnectionTargets.ON_COMPLETE)) {
-                        FaceExtractedModel faceExtractedModel = FaceExtractedModel.Companion.fromJsonString(BaseResponseDataModel.getResponse());
-                        FaceResponseModel faceResponseModel = new FaceResponseModel(
-                                BaseResponseDataModel.getDestinationEndpoint(),
-                                faceExtractedModel,
-                                BaseResponseDataModel.getError(),
-                                BaseResponseDataModel.getSuccess()
-                        );
-                        faceMatchCallback.onComplete(faceResponseModel);
-                        start = false;
+                        cancelActiveLivenessTimeout();
+                        boolean callbackFired = false;   // true once onComplete has been handed off
+                        try {
+                            FaceExtractedModel faceExtractedModel = FaceExtractedModel.Companion.fromJsonString(BaseResponseDataModel.getResponse());
+                            FaceResponseModel faceResponseModel = new FaceResponseModel(
+                                    BaseResponseDataModel.getDestinationEndpoint(),
+                                    faceExtractedModel,
+                                    BaseResponseDataModel.getError(),
+                                    BaseResponseDataModel.getSuccess()
+                            );
+                            start = false;
+                            callbackFired = true;
+                            faceMatchCallback.onComplete(faceResponseModel);
+                        } catch (Exception e) {
+                            if (!callbackFired) {
+                                try {
+                                    start = true;
+                                    BaseResponseDataModel.setError(EventsErrorMessages.OnRetryFaceMessage);
+                                    faceMatchCallback.onRetry(BaseResponseDataModel);
+                                } catch (Exception retryError) {
+                                    Log.e("FaceMatch", "onRetry after crash also failed", retryError);
+                                }
+                            }
+                        }
                     } else if(eventName.equals(HubConnectionTargets.ON_RETRY)){
-                            retryCount++;
-                            start = true;
-                            BaseResponseDataModel.setError(EventsErrorMessages.OnRetryFaceMessage);
-                            faceMatchCallback.onRetry(BaseResponseDataModel);
+                        retryCount++;
+                        start = true;
+                        BaseResponseDataModel.setError(EventsErrorMessages.OnRetryFaceMessage);
+                        faceMatchCallback.onRetry(BaseResponseDataModel);
 
                     } else if(eventName.equals(HubConnectionTargets.ON_LIVENESS_UPDATE)){
                         livnessRetryCount++;
@@ -475,7 +524,9 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
                             performPassiveLivenessFaceChanged = true;
                             localLivenessLimit = 0;
 
-
+                            // Active liveness just switched on: a fresh 30 s timeout
+                            // is armed on the next frame.
+                            cancelActiveLivenessTimeout();
                         }
                     } else
                         start = eventName.equals(HubConnectionTargets.ON_ERROR) || eventName.equals(HubConnectionTargets.ON_UPLOAD_FAILED) ;
@@ -626,6 +677,7 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
     }
 
     public void stopScanning() {
+        cancelActiveLivenessTimeout();
         closeCamera();
     }
 
@@ -719,6 +771,8 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
             startActiveLiveCheck = false;
             showSuccessLiveCheck();
             if (areAllEventsDone()) {
+                // All moves completed in time: no timeout needed
+                cancelActiveLivenessTimeout();
                 start = true;
                 enableActiveLive(false);
             } else {
@@ -746,6 +800,11 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
             audioPlayer.playAudio(ConstantsValues.AudioWrong);
             startActiveLiveCheck = false;
             showErrorLiveCheck();
+
+            // Wrong move: give the user a fresh 30 s
+            if (!timeoutUploadInFlight) {
+                startActiveLivenessTimeout();
+            }
             activeLiveTimer = new CountDownTimer(3000, 1000) {
                 @Override
                 public void onTick(long millisUntilFinished) {
@@ -822,6 +881,246 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
         return eventCompletionList.stream().allMatch(FaceEventStatus::isCompleted);
     }
 
+    // =====================================================================
+    // Active liveness timeout (30 s) -> upload last face -> onRetry(ImageUrl)
+    // =====================================================================
+
+    private boolean isActiveLivenessRunning() {
+        return performLivenessFace != null && performLivenessFace
+                && environmentalConditions.getActiveLiveType() != ActiveLiveType.NONE
+                && environmentalConditions.getActiveLivenessCheckCount() != 0
+                && !eventCompletionList.isEmpty()
+                && !areAllEventsDone();
+    }
+
+    private void startActiveLivenessTimeout() {
+        activeLivenessTimeoutHandler.removeCallbacks(activeLivenessTimeoutRunnable);
+        activeLivenessTimeoutArmed = true;
+        activeLivenessTimeoutHandler.postDelayed(activeLivenessTimeoutRunnable, ACTIVE_LIVENESS_TIMEOUT_MS);
+        BugsnagObject.INSTANCE.logInfo("Active liveness timeout started (" + ACTIVE_LIVENESS_TIMEOUT_MS + " ms)", configModel);
+    }
+
+    private void cancelActiveLivenessTimeout() {
+        activeLivenessTimeoutHandler.removeCallbacks(activeLivenessTimeoutRunnable);
+        activeLivenessTimeoutArmed = false;
+    }
+
+    /** Runs on the main thread after 30 s of unfinished active liveness. */
+    private void onActiveLivenessTimeout() {
+        if (getActivity() == null || !isAdded() || faceMatchCallback == null) {
+            activeLivenessTimeoutArmed = false;
+            return;
+        }
+        if (!isActiveLivenessRunning() || timeoutUploadInFlight) {
+            activeLivenessTimeoutArmed = false;
+            return;
+        }
+
+        BugsnagObject.INSTANCE.logInfo("Active liveness timed out: uploading last face image", configModel);
+        timeoutUploadInFlight = true;
+
+        final Bitmap faceBitmap = pickTimeoutFaceBitmap();
+        if (faceBitmap == null) {
+            Log.w(faceMatch, "Active liveness timeout: no face image available, retrying without upload");
+            deliverTimeoutRetry(null);
+            return;
+        }
+
+        final android.app.Activity activity = getActivity();
+        createByteArray.execute(() -> {
+            byte[] imageBytes = null;
+            try {
+                imageBytes = ImageUtils.convertBitmapToByteArray(faceBitmap, BlockType.FACE_MATCH, activity);
+            } catch (Exception e) {
+                Log.e(faceMatch, "Could not convert face image", e);
+            }
+            if (imageBytes == null || imageBytes.length == 0) {
+                deliverTimeoutRetry(null);
+                return;
+            }
+            uploadFaceImage(imageBytes);
+        });
+    }
+
+    /** lastFaceBitmap = middle frame of highQualityBitmaps (kept even after the list is cleared). */
+    private Bitmap pickTimeoutFaceBitmap() {
+        Bitmap chosen = lastFaceBitmap;
+        return (chosen != null && !chosen.isRecycled()) ? chosen : null;
+    }
+
+    /** Writes the bitmap to cache and uploads it. Always ends in deliverTimeoutRetry(...). */
+    private void uploadFaceImage(byte[] imageBytes) {
+        final File image = createTimestampedTempFile(imageBytes);
+        if (image == null) {
+            Log.w(faceMatch, "Could not write the face image to cache: skipping upload");
+            BugsnagObject.INSTANCE.logInfo("Active liveness timeout: could not write face image to cache", configModel);
+            deliverTimeoutRetry(null);
+            return;
+        }
+        final String fileName = image.getName();
+        Log.d(faceMatch, "Uploading face image: " + fileName + " (" + image.length() + " bytes)");
+
+        final Call<ResponseBody> call;
+        try {
+            RequestBody fileRequestBody = RequestBody.create(image, (MediaType) null);
+            MultipartBody.Part filePart = MultipartBody.Part.createFormData("asset", fileName, fileRequestBody);
+            String path = URLEncoder.encode(
+                    configModel.getTenantIdentifier() + "/" + configModel.getBlockIdentifier() + "/" + configModel.getInstanceId() + "/" + fileName,
+                    "UTF-8");
+            call = RemoteClient.INSTANCE.getRemoteBlobStorageService().uploadImageFile(
+                    apiKey,
+                    configModel.getTenantIdentifier(),
+                    configModel.getBlockIdentifier(),
+                    configModel.getInstanceId(),
+                    "text/plain",
+                    path,
+                    filePart
+            );
+        } catch (Exception e) {
+            Log.e(faceMatch, "Could not prepare face upload", e);
+            BugsnagObject.INSTANCE.logInfo("Active liveness timeout: could not prepare face upload: " + e.getMessage(), configModel);
+            image.delete();
+            deliverTimeoutRetry(null);
+            return;
+        }
+
+        call.enqueue(new Callback<ResponseBody>() {
+            @Override
+            public void onResponse(@NonNull Call<ResponseBody> call, @NonNull Response<ResponseBody> response) {
+                String uploadedUrl = null;
+                Log.d(faceMatch, "Face upload response: HTTP " + response.code());
+                if (response.isSuccessful()) {
+                    ResponseBody body = response.body();
+                    if (body != null) {
+                        try {
+                            JSONObject json = new JSONObject(body.string());
+                            uploadedUrl = json.getString("url");
+                            Log.d(faceMatch, "Face uploaded");
+                        } catch (Exception e) {
+                            Log.e(faceMatch, "Face upload response could not be parsed", e);
+                            BugsnagObject.INSTANCE.logInfo("Face upload response could not be parsed (HTTP " + response.code() + ")", configModel);
+                        }
+                    } else {
+                        Log.w(faceMatch, "Face upload succeeded but the body is empty");
+                        BugsnagObject.INSTANCE.logInfo("Face upload succeeded (HTTP " + response.code() + ") but the body is empty", configModel);
+                    }
+                } else {
+                    String errorBody = null;
+                    try {
+                        ResponseBody eb = response.errorBody();
+                        if (eb != null) {
+                            errorBody = eb.string();
+                            if (errorBody.length() > 500) errorBody = errorBody.substring(0, 500);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                    Log.w(faceMatch, "Face upload failed: HTTP " + response.code() + " " + response.message());
+                    BugsnagObject.INSTANCE.logInfo("Face upload failed: HTTP " + response.code() + " " + response.message() + ", body=" + errorBody, configModel);
+                }
+                image.delete();
+                deliverTimeoutRetry(uploadedUrl);
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<ResponseBody> call, @NonNull Throwable t) {
+                Log.e(faceMatch, "Face upload network failure", t);
+                BugsnagObject.INSTANCE.logInfo("Face upload network failure: " + t.getMessage(), configModel);
+                image.delete();
+                deliverTimeoutRetry(null);
+            }
+        });
+    }
+
+    private File createTimestampedTempFile(byte[] imageBytes) {
+        if (getActivity() == null) return null;
+        File file = new File(getActivity().getCacheDir(), "face_" + System.currentTimeMillis() + ".jpg");
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(imageBytes);
+            out.flush();
+            return file;
+        } catch (Exception e) {
+            Log.e(faceMatch, "Could not write face image", e);
+            file.delete();
+            return null;
+        }
+    }
+
+    /** Sends onRetry with {"ImageUrl": "<url>"} on the main thread. */
+    private void deliverTimeoutRetry(String imageUrl) {
+        activeLivenessTimeoutHandler.post(() -> {
+            timeoutUploadInFlight = false;
+            if (getActivity() == null || !isAdded() || faceMatchCallback == null) {
+                return;
+            }
+
+            String responseJson;
+            try {
+                JSONObject json = new JSONObject();
+                json.put("ImageUrl", imageUrl != null ? imageUrl : "");
+                responseJson = json.toString();
+            } catch (Exception e) {
+                responseJson = "{\"ImageUrl\":\"\"}";
+            }
+
+            // Back to the normal server flow (capture -> send -> onLivenessUpdate ...)
+            stopLocalActiveLiveness();
+
+            BaseResponseDataModel baseResponseDataModel = new BaseResponseDataModel(
+                    HubConnectionTargets.ON_ERROR,
+                    responseJson,
+                    EventsErrorMessages.OnErrorMessage,
+                    false,
+                    "",
+                    null
+            );
+            faceMatchCallback.onRetry(baseResponseDataModel);
+        });
+    }
+
+    /**
+     * Turns the local active liveness off and restores the original passive flow,
+     * so the next capture is sent to the server and ON_LIVENESS_UPDATE / ON_RETRY /
+     * ON_COMPLETE drive everything again. After getFaceLivenessRetryCount() liveness
+     * failures the ON_LIVENESS_UPDATE branch switches to active liveness again.
+     */
+    private void stopLocalActiveLiveness() {
+        // timers
+        cancelActiveLivenessTimeout();
+        if (activeLiveTimer != null) {
+            // a pending resetActiveLive() timer would call fillCompletionMap() and set start = false
+            activeLiveTimer.cancel();
+            activeLiveTimer = null;
+        }
+
+        // active liveness off
+        performLivenessFace = false;
+        startActiveLiveCheck = false;
+        hasMoved = true;
+        eventCompletionList = new ArrayList<>();   // areAllEventsDone() == true, no re-arm
+        enableActiveLive(false);
+
+        // passive liveness back to the step config
+        performPassiveLivenessFaceChanged = false;
+        imageDuringActiveLiveness = null;
+        performPassiveLivenessFace = originalPerformPassiveLivenessFace != null ? originalPerformPassiveLivenessFace : false;
+        localLivenessLimit = performPassiveLivenessFace ? 12 : 0;
+
+        // counters
+        retryCount = 0;
+        livnessRetryCount = 0;
+
+        // fresh capture
+        highQualityBitmaps.clear();
+        livenessCheckArray.clear();
+        motionRectF.clear();
+        sendingFlags.clear();
+        sendingFlagsZoom.clear();
+        lastFaceBitmap = null;
+        faceEvent = FaceEvents.NO_DETECT;
+        isCountDownStarted = true;
+        start = true;
+    }
+
     @Override
     public void onPause() {
         BugsnagObject.INSTANCE.pauseSession();
@@ -837,6 +1136,7 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
     @Override
     public synchronized void onDestroy() {
         BugsnagObject.INSTANCE.pauseSession();
+        cancelActiveLivenessTimeout();
         super.onDestroy();
         if (this.createByteArray != null) {
             this.createByteArray.shutdown();

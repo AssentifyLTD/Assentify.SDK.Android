@@ -18,6 +18,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.assentify.sdk.Core.Constants.ActiveLiveType
 import com.assentify.sdk.Core.Constants.BackgroundStyle
 import com.assentify.sdk.Core.Constants.BackgroundType
 import com.assentify.sdk.Core.Constants.ClickFontWeight
@@ -101,7 +102,7 @@ class MainActivity : AppCompatActivity(), AssentifySdkCallback, FlowCallBack {
 
 
 
-        etApiKey.setText("ZktYvJO96E2mbJJ1VIYBFpe5uFJiuhbNkdzigbtUj5UK8xTcFqwpxMYyu84SLDQdSexJszgMZpXdu5jYth0MQ")
+        etApiKey.setText("QwWzzKOYLkDzCLJ9lENlgvRQ1kmkKDv76KbJ9sPfr9Joxwj2DUuzC7htaZP89RqzgB9i9lHc4IpYOA7g")
         //etApiKey.setText("slyPlwwqBXZx5n4kaUW3H86vw8T9XXmjTddazuC5fPpyaMAJyuLQv81D1rHXrZwyVgTPdiXpFMnvD0Ud8nAw")
         //etApiKey.setText("wzSw2ebGUF1H3mMt7CmjKz8ob5TuEV4UdvKhOUMKy2XcsVnIeKYmqdG5TdgFnaLn3JUXPdS5pUIo3gt2rAhCQ")
 
@@ -207,19 +208,22 @@ class MainActivity : AppCompatActivity(), AssentifySdkCallback, FlowCallBack {
                     enableDetect = config.enableDetect,
                     HoldHandColor ="#d29e00",
                     CountDownNumbersColor = "#d29e00",
-                    minRam = 1,
+                    minRam = 10,
                     flowUiLanguage = UiLanguage.English,
+                    faceLivenessRetryCount = 1,
+                    activeLivenessCheckCount = 3,
+                    activeLiveType = ActiveLiveType.Actions,
                     /*        flowUiLanguage = UiLanguage.English,
                               activeLiveType = ActiveLiveType.BLINK,
                               activeLivenessCheckCount = 1*/
                 );
                 assentifySdk = AssentifySdk(
                     apiKey = config.apiKey,
-                    configFileName =  "Assil-stg",
+                    configFileName =  "Mint",
                     // processJsonConfigFile = path!!,
                     environmentalConditions = environmentalConditions,
                     assentifySdkCallback = this,
-                    performActiveLivenessFace = true,
+                    performActiveLivenessFace = false,
                     context = this,
                 );
                 showLoader()

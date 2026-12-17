@@ -135,6 +135,7 @@ class AssentifySdk(
     }
 
     private fun initializeCheck() {
+        ApiKeyObject.setApiKeyObject(apiKey!!);
         val remoteService = RemoteClient.remoteGatewayService
         val call = remoteService.initializeCheck(
             configModel!!.instanceHash,

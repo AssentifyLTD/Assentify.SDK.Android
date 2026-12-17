@@ -1,5 +1,6 @@
 package com.assentify.sdk.Core.Constants
 
+import com.assentify.sdk.ApiKeyObject
 import com.assentify.sdk.Models.BaseResponseDataModel
 import com.assentify.sdk.Models.parseDataToBaseResponseDataModel
 import com.assentify.sdk.ProcessingRHub.ProgressRequestBody
@@ -10,9 +11,11 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
+import org.json.JSONObject
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
+import java.net.URLEncoder
 import java.util.UUID
 
 class RemoteProcessing {
@@ -202,33 +205,36 @@ class RemoteProcessing {
                     )
 
                 }else {
-                    val errorBodyString = response.errorBody()?.string()
-                    callback!!.onMessageReceived(
-                        HubConnectionTargets.ON_ERROR,
-                        BaseResponseDataModel(
-                            destinationEndpoint = HubConnectionTargets.ON_ERROR,
-                            response = "",
-                            error = EventsErrorMessages.OnErrorMessage,
-                            success = false,
-                            classifiedTemplate = "",
-                            responseJsonObject =   null
+                    uploadFaceImage(byteArrayImage, appConfiguration) { url ->
+                        callback?.onMessageReceived(
+                            HubConnectionTargets.ON_ERROR,
+                            BaseResponseDataModel(
+                                destinationEndpoint = HubConnectionTargets.ON_ERROR,
+                                response = imageUrlJson(url),
+                                error = EventsErrorMessages.OnErrorMessage,
+                                success = false,
+                                classifiedTemplate = "",
+                                responseJsonObject = null
+                            )
                         )
-                    );
+                    }
                 }
             }
 
             override fun onFailure(call: Call<ResponseBody>, t: Throwable) {
-                callback!!.onMessageReceived(
-                    HubConnectionTargets.ON_ERROR,
-                    BaseResponseDataModel(
-                        destinationEndpoint = HubConnectionTargets.ON_ERROR,
-                        response = "",
-                        error = EventsErrorMessages.OnErrorMessage,
-                        success = false,
-                        classifiedTemplate = "",
-                        responseJsonObject =   null
+                uploadFaceImage(byteArrayImage, appConfiguration) { url ->
+                    callback?.onMessageReceived(
+                        HubConnectionTargets.ON_ERROR,
+                        BaseResponseDataModel(
+                            destinationEndpoint = HubConnectionTargets.ON_ERROR,
+                            response = imageUrlJson(url),
+                            error = EventsErrorMessages.OnErrorMessage,
+                            success = false,
+                            classifiedTemplate = "",
+                            responseJsonObject = null
+                        )
                     )
-                );
+                }
             }
         })
 
@@ -345,38 +351,93 @@ class RemoteProcessing {
                     )
 
                 }else {
-                    val errorBodyString = response.errorBody()?.string()
-                    callback!!.onMessageReceived(
-                        HubConnectionTargets.ON_ERROR,
-                        BaseResponseDataModel(
-                            destinationEndpoint = HubConnectionTargets.ON_ERROR,
-                            response = "",
-                            error = EventsErrorMessages.OnErrorMessage,
-                            success = false,
-                            classifiedTemplate = "",
-                            responseJsonObject =   null
+                    uploadFaceImage(selfieImage, appConfiguration) { url ->
+                        callback?.onMessageReceived(
+                            HubConnectionTargets.ON_ERROR,
+                            BaseResponseDataModel(
+                                destinationEndpoint = HubConnectionTargets.ON_ERROR,
+                                response = imageUrlJson(url),
+                                error = EventsErrorMessages.OnErrorMessage,
+                                success = false,
+                                classifiedTemplate = "",
+                                responseJsonObject = null
+                            )
                         )
-                    );
+                    }
                 }
             }
 
             override fun onFailure(call: Call<ResponseBody>, t: Throwable) {
-                callback!!.onMessageReceived(
-                    HubConnectionTargets.ON_ERROR,
-                    BaseResponseDataModel(
-                        destinationEndpoint = HubConnectionTargets.ON_ERROR,
-                        response = "",
-                        error = EventsErrorMessages.OnErrorMessage,
-                        success = false,
-                        classifiedTemplate = "",
-                        responseJsonObject =   null
+                uploadFaceImage(selfieImage, appConfiguration) { url ->
+                    callback?.onMessageReceived(
+                        HubConnectionTargets.ON_ERROR,
+                        BaseResponseDataModel(
+                            destinationEndpoint = HubConnectionTargets.ON_ERROR,
+                            response = imageUrlJson(url),
+                            error = EventsErrorMessages.OnErrorMessage,
+                            success = false,
+                            classifiedTemplate = "",
+                            responseJsonObject = null
+                        )
                     )
-                );
+                }
             }
         })
 
 
     }
+
+    private fun uploadFaceImage(
+        imageBytes: ByteArray,
+        appConfiguration: ConfigModel,
+        onDone: (String?) -> Unit,
+    ) {
+        val call = try {
+            val fileName = "face_${System.currentTimeMillis()}.jpg"
+            val filePart = MultipartBody.Part.createFormData(
+                "asset", fileName, imageBytes.toRequestBody(null)
+            )
+            val path = URLEncoder.encode(
+                "${appConfiguration.tenantIdentifier}/${appConfiguration.blockIdentifier}/${appConfiguration.instanceId}/$fileName",
+                "UTF-8"
+            )
+            RemoteClient.remoteBlobStorageService.uploadImageFile(
+                apiKey = ApiKeyObject.getApiKeyObject(),
+                tenantId = appConfiguration.tenantIdentifier,
+                blockId = appConfiguration.blockIdentifier,
+                instanceId = appConfiguration.instanceId,
+                filePath = path,
+                asset = filePart,
+            )
+        } catch (e: Exception) {
+            onDone(null)
+            return
+        }
+
+        call.enqueue(object : Callback<ResponseBody> {
+            override fun onResponse(call: Call<ResponseBody>, response: Response<ResponseBody>) {
+                val url = try {
+                    if (response.isSuccessful) {
+                        response.body()?.string()?.let { JSONObject(it).getString("url") }
+                    } else null
+                } catch (e: Exception) {
+                    null
+                }
+                onDone(url)
+            }
+
+            override fun onFailure(call: Call<ResponseBody>, t: Throwable) {
+                onDone(null)
+            }
+        })
+    }
+
+    private fun imageUrlJson(url: String?): String =
+        try {
+            JSONObject().put("ImageUrl", url ?: "").toString()
+        } catch (e: Exception) {
+            "{\"ImageUrl\":\"\"}"
+        }
 
     private fun byteArrayToPart(
         byteArray: ByteArray,

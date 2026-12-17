@@ -13,6 +13,7 @@ import android.graphics.Bitmap;
 import android.graphics.RectF;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -236,50 +237,63 @@ public class ScanPassportManual extends CameraPreview implements RemoteProcessin
                 @Override
                 public void run() {
                     if (eventName.equals(HubConnectionTargets.ON_COMPLETE)) {
-                        Map<String, String> transformedProperties = new HashMap<>();
-                        PassportExtractedModel passportExtractedModel = PassportExtractedModel.Companion.fromJsonString(BaseResponseDataModel.getResponse(), transformedProperties);
-                        passportResponseModel = new PassportResponseModel(
-                                BaseResponseDataModel.getDestinationEndpoint(),
-                                passportExtractedModel,
-                                BaseResponseDataModel.getError(),
-                                BaseResponseDataModel.getSuccess()
-                        );
-                        Boolean expired = (Boolean) Objects.requireNonNull(Objects.requireNonNull(passportResponseModel
-                                                .getPassportExtractedModel())
-                                        .getIdentificationDocumentCapture())
-                                .isExpired();
-                        if (Boolean.TRUE.equals(expired)) {
-                            retryCount++;
-                            start = true;
-                            BaseResponseDataModel.setError(EventsErrorMessages.OnExpiredPassportMessage);
-                            scanPassportCallback.onRetry(BaseResponseDataModel);
-                            if(start){
-                                manualCaptureUi((environmentalConditions.getHoldHandColor()), environmentalConditions.getEnableGuide());
-                            }
-                        }else {
+                        boolean callbackFired = false;   // true once onComplete/onRetry/translation has been handed off
+                        try {
+                            Map<String, String> transformedProperties = new HashMap<>();
+                            PassportExtractedModel passportExtractedModel = PassportExtractedModel.Companion.fromJsonString(BaseResponseDataModel.getResponse(), transformedProperties);
+                            passportResponseModel = new PassportResponseModel(
+                                    BaseResponseDataModel.getDestinationEndpoint(),
+                                    passportExtractedModel,
+                                    BaseResponseDataModel.getError(),
+                                    BaseResponseDataModel.getSuccess()
+                            );
+                            Boolean expired = (Boolean) Objects.requireNonNull(Objects.requireNonNull(passportResponseModel
+                                                    .getPassportExtractedModel())
+                                            .getIdentificationDocumentCapture())
+                                    .isExpired();
 
-                            if(Boolean.TRUE.equals(passportExtractedModel.getMrzVizChecked()) && Boolean.TRUE.equals(passportExtractedModel.getMrzVizMismatch())){
+                            if (Boolean.TRUE.equals(expired)) {
+                                retryCount++;
+                                start = true;
+                                BaseResponseDataModel.setError(EventsErrorMessages.OnExpiredPassportMessage);
+                                callbackFired = true;
+                                scanPassportCallback.onRetry(BaseResponseDataModel);
+                                if (start) {
+                                    manualCaptureUi(environmentalConditions.getHoldHandColor(), environmentalConditions.getEnableGuide());
+                                }
+                            } else if (Boolean.TRUE.equals(passportExtractedModel.getMrzVizChecked())
+                                    && Boolean.TRUE.equals(passportExtractedModel.getMrzVizMismatch())) {
                                 retryCount++;
                                 start = true;
                                 BaseResponseDataModel.setError(EventsErrorMessages.OnPassportMrzMismatchMessage);
+                                callbackFired = true;
                                 scanPassportCallback.onRetry(BaseResponseDataModel);
-                            }else {
+                            } else {
                                 start = false;
                                 if (Objects.equals(language, Language.NON)) {
+                                    callbackFired = true;
                                     scanPassportCallback.onComplete(passportResponseModel);
                                 } else {
                                     LanguageTransformation translated = new LanguageTransformation(apiKey);
                                     translated.setCallback(ScanPassportManual.this);
+                                    callbackFired = true;
                                     translated.languageTransformation(
                                             language,
                                             preparePropertiesToTranslate(language, passportExtractedModel.getOutputProperties())
                                     );
                                 }
                             }
-
-
-                    }
-
+                        } catch (Exception e) {
+                            if (!callbackFired) {
+                                try {
+                                    start = true;
+                                    BaseResponseDataModel.setError(EventsErrorMessages.OnRetryCardMessage);
+                                    scanPassportCallback.onRetry(BaseResponseDataModel);
+                                } catch (Exception retryError) {
+                                    Log.e("ScanPassportManual", "onRetry after crash also failed", retryError);
+                                }
+                            }
+                        }
                     }else if (eventName.equals(HubConnectionTargets.ON_RETRY)  ) {
                         retryCount++;
                         start = true;
