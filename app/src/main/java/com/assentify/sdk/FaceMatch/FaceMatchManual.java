@@ -127,7 +127,7 @@ public class FaceMatchManual extends CameraPreview implements RemoteProcessingCa
         for (StepDefinitions item : configModel.getStepDefinitions()) {
             if (Integer.parseInt(this.stepId) == item.getStepId()) {
                 if (performPassiveLivenessFace == null) {
-                    performPassiveLivenessFace = true;
+                    performPassiveLivenessFace = item.getCustomization().getPerformLivenessDetection();;
                 }
                 if (saveCapturedVideo == null) {
                     saveCapturedVideo = item.getCustomization().getSaveCapturedVideo();
