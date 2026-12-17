@@ -39,9 +39,11 @@ dependencies {
 
 ## Versions
 
-***1.0.0-Beta.80***
+***1.0.0-Beta.81***
 1. *Improvements*
 
+***1.0.0-Beta.80***
+1. *Improvements*
 
 ***1.0.0-Beta.79***
 1. *Remove Litert Metadata Conflict*

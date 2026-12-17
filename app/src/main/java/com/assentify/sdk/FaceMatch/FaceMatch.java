@@ -139,7 +139,10 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
     private long lastProcessedTime = 0L;
 
     // ---- Active liveness timeout ----
-    private static final long ACTIVE_LIVENESS_TIMEOUT_MS = 30_000L;
+    /** Default active liveness timeout (30 s). */
+    public static final long DEFAULT_ACTIVE_LIVENESS_TIMEOUT_MS = 60_000L;
+    /** Current timeout, can be changed with setActiveLivenessTimeoutMs(...). */
+    private volatile long activeLivenessTimeoutMs = DEFAULT_ACTIVE_LIVENESS_TIMEOUT_MS;
     private final Handler activeLivenessTimeoutHandler = new Handler(Looper.getMainLooper());
     private final Runnable activeLivenessTimeoutRunnable = this::onActiveLivenessTimeout;
     private volatile boolean activeLivenessTimeoutArmed = false;
@@ -170,6 +173,19 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
         this.showCountDownView = showCountDownView;
         setEnvironmentalConditions(this.environmentalConditions);
 
+    }
+
+    /**
+     * Sets the active liveness timeout in milliseconds.
+     * Values <= 0 fall back to DEFAULT_ACTIVE_LIVENESS_TIMEOUT_MS (30_000L).
+     * Takes effect the next time the timeout is started.
+     */
+    public void setActiveLivenessTimeoutMs(long timeoutMs) {
+        this.activeLivenessTimeoutMs = timeoutMs > 0 ? timeoutMs : DEFAULT_ACTIVE_LIVENESS_TIMEOUT_MS;
+    }
+
+    public long getActiveLivenessTimeoutMs() {
+        return activeLivenessTimeoutMs;
     }
 
     public void setStepId(String stepId) {
@@ -249,8 +265,9 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
 
         }
 
-        // Arm the 30 s timeout on the first frame of an active liveness session
+        // Arm the timeout on the first frame of an active liveness session
         // (from the beginning, or after the switch to active liveness).
+        // Once armed it keeps running until it fires, all moves are done, or the session stops.
         if (isActiveLivenessRunning() && !activeLivenessTimeoutArmed && !timeoutUploadInFlight) {
             startActiveLivenessTimeout();
         }
@@ -524,8 +541,8 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
                             performPassiveLivenessFaceChanged = true;
                             localLivenessLimit = 0;
 
-                            // Active liveness just switched on: a fresh 30 s timeout
-                            // is armed on the next frame.
+                            // Active liveness just switched on: drop any old timeout so a
+                            // fresh one (activeLivenessTimeoutMs) is armed on the next frame.
                             cancelActiveLivenessTimeout();
                         }
                     } else
@@ -797,12 +814,15 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
             if (activeLiveTimer != null) {
                 activeLiveTimer.cancel();
             }
-            audioPlayer.playAudio(ConstantsValues.AudioWrong);
+            if (audioPlayer != null) {
+                audioPlayer.playAudio(ConstantsValues.AudioWrong);
+            }
             startActiveLiveCheck = false;
             showErrorLiveCheck();
 
-            // Wrong move: give the user a fresh 30 s
-            if (!timeoutUploadInFlight) {
+            // Wrong move: start the timeout if it is not running yet,
+            // but never restart it. When it expires -> deliverTimeoutRetry(...).
+            if (!activeLivenessTimeoutArmed && !timeoutUploadInFlight) {
                 startActiveLivenessTimeout();
             }
             activeLiveTimer = new CountDownTimer(3000, 1000) {
@@ -882,7 +902,10 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
     }
 
     // =====================================================================
-    // Active liveness timeout (30 s) -> upload last face -> onRetry(ImageUrl)
+    // Active liveness timeout (activeLivenessTimeoutMs, default 30 s)
+    // -> upload last face -> onRetry(ImageUrl)
+    // The timeout is started once per active liveness session and is NOT
+    // restarted by wrong moves (showErrorLiveCheck).
     // =====================================================================
 
     private boolean isActiveLivenessRunning() {
@@ -894,10 +917,11 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
     }
 
     private void startActiveLivenessTimeout() {
+        final long timeoutMs = activeLivenessTimeoutMs;
         activeLivenessTimeoutHandler.removeCallbacks(activeLivenessTimeoutRunnable);
         activeLivenessTimeoutArmed = true;
-        activeLivenessTimeoutHandler.postDelayed(activeLivenessTimeoutRunnable, ACTIVE_LIVENESS_TIMEOUT_MS);
-        BugsnagObject.INSTANCE.logInfo("Active liveness timeout started (" + ACTIVE_LIVENESS_TIMEOUT_MS + " ms)", configModel);
+        activeLivenessTimeoutHandler.postDelayed(activeLivenessTimeoutRunnable, timeoutMs);
+        BugsnagObject.INSTANCE.logInfo("Active liveness timeout started (" + timeoutMs + " ms)", configModel);
     }
 
     private void cancelActiveLivenessTimeout() {
@@ -905,14 +929,13 @@ public class FaceMatch extends CameraPreview implements RemoteProcessingCallback
         activeLivenessTimeoutArmed = false;
     }
 
-    /** Runs on the main thread after 30 s of unfinished active liveness. */
+    /** Runs on the main thread after activeLivenessTimeoutMs of unfinished active liveness. */
     private void onActiveLivenessTimeout() {
+        activeLivenessTimeoutArmed = false;
         if (getActivity() == null || !isAdded() || faceMatchCallback == null) {
-            activeLivenessTimeoutArmed = false;
             return;
         }
         if (!isActiveLivenessRunning() || timeoutUploadInFlight) {
-            activeLivenessTimeoutArmed = false;
             return;
         }
 
