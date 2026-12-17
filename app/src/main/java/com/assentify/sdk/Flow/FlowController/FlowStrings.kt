@@ -299,6 +299,40 @@ data class FlowStrings(
     val fieldMotherNameAr : String,
     val fieldPlaceOfBirthAr : String,
     val fieldFatherNameAr : String,
+
+    // Multi-document signing (grouped to keep the constructor small)
+    val signing: SigningStrings,
+
+)
+
+/** Strings for the multi-document signing screen. Kept in their own class so FlowStrings' constructor stays small. */
+data class SigningStrings(
+    val documentsToSign: String,
+    val signDocumentsOnce: String,
+    val statusNotOpened: String,
+    val statusOpened: String,
+    val statusReviewed: String,
+    val statusSigned: String,
+    val pagesCount: String,
+    val reviewAllToContinue: String,
+    val signAllDocuments: String,
+    val documentXOfY: String,
+    val pageXOfY: String,
+    val backToDocuments: String,
+    val consentAndSign: String,
+    val coversAllDocuments: String,
+    val signNDocuments: String,
+    val documentsSigned: String,
+    val eachSealedSeparately: String,
+    val view: String,
+    val downloadAll: String,
+    val reviewAndSignDocument: String,
+    val reviewDocumentToContinue: String,
+    val signDocument: String,
+    val coversDocument: String,
+    val documentSigned: String,
+    val documentSealed: String,
+    val download: String,
 )
 
 private val englishStrings = FlowStrings(
@@ -557,7 +591,35 @@ private val englishStrings = FlowStrings(
     fieldPlaceOfBirthAr = "Place of Birth (Arabic)",
     fieldFatherNameAr = "Father's Name (Arabic)",
 
-    )
+    signing = SigningStrings(
+        documentsToSign = "Documents to sign",
+        signDocumentsOnce = "Sign %d documents once",
+        statusNotOpened = "Not opened",
+        statusOpened = "Opened",
+        statusReviewed = "Reviewed",
+        statusSigned = "Signed",
+        pagesCount = "%d pages",
+        reviewAllToContinue = "Review all %d to continue",
+        signAllDocuments = "Sign all documents",
+        documentXOfY = "Document %1\$d of %2\$d",
+        pageXOfY = "Page %1\$d of %2\$d",
+        backToDocuments = "Back to documents",
+        consentAndSign = "Consent and sign",
+        coversAllDocuments = "Covers all %d documents",
+        signNDocuments = "Sign %d documents",
+        documentsSigned = "%d documents signed",
+        eachSealedSeparately = "Each sealed separately",
+        view = "View",
+        downloadAll = "Download all",
+        reviewAndSignDocument = "Review and sign your document",
+        reviewDocumentToContinue = "Review the document to continue",
+        signDocument = "Sign document",
+        coversDocument = "Covers this document",
+        documentSigned = "Document signed",
+        documentSealed = "Your document has been sealed",
+        download = "Download",
+    ),
+)
 
 private val arabicStrings = FlowStrings(
     next = "التالي",
@@ -813,6 +875,35 @@ private val arabicStrings = FlowStrings(
     fieldMotherNameAr = "اسم الأم (بالعربية)",
     fieldPlaceOfBirthAr = "مكان الولادة (بالعربية)",
     fieldFatherNameAr = "اسم الأب (بالعربية)",
+
+    signing = SigningStrings(
+        documentsToSign = "المستندات المطلوب توقيعها",
+        signDocumentsOnce = "وقّع %d مستندات مرة واحدة",
+        statusNotOpened = "لم يُفتح",
+        statusOpened = "تم الفتح",
+        statusReviewed = "تمت المراجعة",
+        statusSigned = "تم التوقيع",
+        pagesCount = "%d صفحات",
+        reviewAllToContinue = "راجع جميع المستندات (%d) للمتابعة",
+        signAllDocuments = "توقيع جميع المستندات",
+        documentXOfY = "المستند %1\$d من %2\$d",
+        pageXOfY = "الصفحة %1\$d من %2\$d",
+        backToDocuments = "العودة إلى المستندات",
+        consentAndSign = "الموافقة والتوقيع",
+        coversAllDocuments = "يشمل جميع المستندات (%d)",
+        signNDocuments = "توقيع %d مستندات",
+        documentsSigned = "تم توقيع %d مستندات",
+        eachSealedSeparately = "تم ختم كل مستند على حدة",
+        view = "عرض",
+        downloadAll = "تنزيل الكل",
+        reviewAndSignDocument = "راجع مستندك ووقّعه",
+        reviewDocumentToContinue = "راجع المستند للمتابعة",
+        signDocument = "توقيع المستند",
+        coversDocument = "يشمل هذا المستند",
+        documentSigned = "تم توقيع المستند",
+        documentSealed = "تم ختم مستندك",
+        download = "تنزيل",
+    ),
 )
 
 fun flowStrings(): FlowStrings =

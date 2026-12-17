@@ -127,7 +127,7 @@ public class FaceMatchManual extends CameraPreview implements RemoteProcessingCa
         for (StepDefinitions item : configModel.getStepDefinitions()) {
             if (Integer.parseInt(this.stepId) == item.getStepId()) {
                 if (performPassiveLivenessFace == null) {
-                    performPassiveLivenessFace = true;
+                    performPassiveLivenessFace = item.getCustomization().getPerformLivenessDetection();;
                 }
                 if (saveCapturedVideo == null) {
                     saveCapturedVideo = item.getCustomization().getSaveCapturedVideo();
@@ -291,17 +291,29 @@ public class FaceMatchManual extends CameraPreview implements RemoteProcessingCa
                     livenessCheckArray.clear();
                     BugsnagObject.INSTANCE.logInfo("Face match done with event  : " + eventName + BaseResponseDataModel.getResponse(), configModel);
                     if (eventName.equals(HubConnectionTargets.ON_COMPLETE)) {
-                        FaceExtractedModel faceExtractedModel = FaceExtractedModel.Companion.fromJsonString(BaseResponseDataModel.getResponse());
-                        FaceResponseModel faceResponseModel = new FaceResponseModel(
-                                BaseResponseDataModel.getDestinationEndpoint(),
-                                faceExtractedModel,
-                                BaseResponseDataModel.getError(),
-                                BaseResponseDataModel.getSuccess()
-                        );
-
-
-                        faceMatchCallback.onComplete(faceResponseModel);
-                        start = false;
+                        boolean callbackFired = false;   // true once onComplete has been handed off
+                        try {
+                            FaceExtractedModel faceExtractedModel = FaceExtractedModel.Companion.fromJsonString(BaseResponseDataModel.getResponse());
+                            FaceResponseModel faceResponseModel = new FaceResponseModel(
+                                    BaseResponseDataModel.getDestinationEndpoint(),
+                                    faceExtractedModel,
+                                    BaseResponseDataModel.getError(),
+                                    BaseResponseDataModel.getSuccess()
+                            );
+                            start = false;
+                            callbackFired = true;
+                            faceMatchCallback.onComplete(faceResponseModel);
+                        } catch (Exception e) {
+                            if (!callbackFired) {
+                                try {
+                                    start = true;
+                                    BaseResponseDataModel.setError(EventsErrorMessages.OnRetryFaceMessage);
+                                    faceMatchCallback.onRetry(BaseResponseDataModel);
+                                } catch (Exception retryError) {
+                                    Log.e("FaceMatch", "onRetry after crash also failed", retryError);
+                                }
+                            }
+                        }
                     } else if (eventName.equals(HubConnectionTargets.ON_RETRY)) {
                         retryCount++;
                         start = true;

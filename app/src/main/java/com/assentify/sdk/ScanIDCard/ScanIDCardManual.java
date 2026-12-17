@@ -301,34 +301,50 @@ public class ScanIDCardManual extends CameraPreview implements RemoteProcessingC
                         classifiedTemplate = BaseResponseDataModel.getClassifiedTemplate();
                     }
                     if (eventName.equals(HubConnectionTargets.ON_COMPLETE)) {
-                        Map<String, String> transformedProperties = new HashMap<>();
-                        start = false;
-                        IDExtractedModel idExtractedModel = IDExtractedModel.Companion.fromJsonString(BaseResponseDataModel.getResponse(), transformedProperties);
-                        idResponseModel = new IDResponseModel(
-                                BaseResponseDataModel.getDestinationEndpoint(),
-                                idExtractedModel,
-                                BaseResponseDataModel.getError(),
-                                BaseResponseDataModel.getSuccess()
-                        );
+                        boolean callbackFired = false;   // true once onComplete/onRetry/translation has been handed off
+                        try {
+                            Map<String, String> transformedProperties = new HashMap<>();
+                            start = false;
+                            IDExtractedModel idExtractedModel = IDExtractedModel.Companion.fromJsonString(BaseResponseDataModel.getResponse(), transformedProperties);
+                            idResponseModel = new IDResponseModel(
+                                    BaseResponseDataModel.getDestinationEndpoint(),
+                                    idExtractedModel,
+                                    BaseResponseDataModel.getError(),
+                                    BaseResponseDataModel.getSuccess()
+                            );
 
-                        if(Boolean.TRUE.equals(idExtractedModel.getBarcodeOcrChecked()) && Boolean.TRUE.equals(idExtractedModel.getBarcodeOcrMismatch())){
-                            retryCount++;
-                            start = true;
-                            BaseResponseDataModel.setError(EventsErrorMessages.OnBarcodeMismatchMessage);
-                            idCardCallback.onRetry(BaseResponseDataModel);
-                        }else{
-                            if (Objects.equals(language, Language.NON)) {
-                                idCardCallback.onComplete(idResponseModel,isFrontPage(),isLastPage,classifiedTemplate);
+                            if (Boolean.TRUE.equals(idExtractedModel.getBarcodeOcrChecked())
+                                    && Boolean.TRUE.equals(idExtractedModel.getBarcodeOcrMismatch())) {
+                                retryCount++;
+                                start = true;
+                                BaseResponseDataModel.setError(EventsErrorMessages.OnBarcodeMismatchMessage);
+                                callbackFired = true;
+                                idCardCallback.onRetry(BaseResponseDataModel);
                             } else {
-                                LanguageTransformation translated = new LanguageTransformation(apiKey);
-                                translated.setCallback(ScanIDCardManual.this);
-                                translated.languageTransformation(
-                                        language,
-                                        preparePropertiesToTranslate(language, idExtractedModel.getOutputProperties())
-                                );
+                                if (Objects.equals(language, Language.NON)) {
+                                    callbackFired = true;
+                                    idCardCallback.onComplete(idResponseModel, isFrontPage(), isLastPage, classifiedTemplate);
+                                } else {
+                                    LanguageTransformation translated = new LanguageTransformation(apiKey);
+                                    translated.setCallback(ScanIDCardManual.this);
+                                    callbackFired = true;
+                                    translated.languageTransformation(
+                                            language,
+                                            preparePropertiesToTranslate(language, idExtractedModel.getOutputProperties())
+                                    );
+                                }
+                            }
+                        } catch (Exception e) {
+                            if (!callbackFired) {
+                                try {
+                                    start = true;
+                                    BaseResponseDataModel.setError(EventsErrorMessages.OnRetryCardMessage);
+                                    idCardCallback.onRetry(BaseResponseDataModel);
+                                } catch (Exception retryError) {
+                                    Log.e("ScanIDCardManual", "onRetry after crash also failed", retryError);
+                                }
                             }
                         }
-
                     } else if (eventName.equals(HubConnectionTargets.ON_RETRY)  ) {
                         retryCount++;
                         start = true;

@@ -707,63 +707,77 @@ public class ScanIDCard extends CameraPreview implements RemoteProcessingCallbac
                     sendingFlagsZoom.clear();
                     sendingFlagsMotion.clear();
                     if (eventName.equals(HubConnectionTargets.ON_COMPLETE)) {
-                        Map<String, String> transformedProperties = new HashMap<>();
-                        start = false;
-                        IDExtractedModel idExtractedModel = qrSent       // the civil extract's QR: its own answer format
-                                ? IDExtractedModel.Companion.fromQrJsonString(BaseResponseDataModel.getResponse(), transformedProperties)
-                                : IDExtractedModel.Companion.fromJsonString(BaseResponseDataModel.getResponse(), transformedProperties);
-                        idResponseModel = new IDResponseModel(
-                                BaseResponseDataModel.getDestinationEndpoint(),
-                                idExtractedModel,
-                                BaseResponseDataModel.getError(),
-                                BaseResponseDataModel.getSuccess()
-                        );
+                        boolean callbackFired = false;   // true once onComplete/onRetry/translation has been handed off
+                        try {
+                            Map<String, String> transformedProperties = new HashMap<>();
+                            start = false;
+                            IDExtractedModel idExtractedModel = qrSent       // the civil extract's QR: its own answer format
+                                    ? IDExtractedModel.Companion.fromQrJsonString(BaseResponseDataModel.getResponse(), transformedProperties)
+                                    : IDExtractedModel.Companion.fromJsonString(BaseResponseDataModel.getResponse(), transformedProperties);
+                            idResponseModel = new IDResponseModel(
+                                    BaseResponseDataModel.getDestinationEndpoint(),
+                                    idExtractedModel,
+                                    BaseResponseDataModel.getError(),
+                                    BaseResponseDataModel.getSuccess()
+                            );
 
-                        // the ID number check, when the side that just passed is the civil ID front
-                        if (KIND_ID_FRONT.equals(sentKind)) {
-                            String number = documentNumberOf(idExtractedModel);
-                            if (number == null) {
-                                Log.d("IdBarcode", "front done: no documentNumber in the answer (not checked)");
-                            } else if (backNumber != null && !sameIdNumber(backNumber, number)) {
-                                // the back came first and its barcode holds another number: scan the front again
-                                Log.d("IdBarcode", "front REJECTED: documentNumber " + number + " is not the back's barcode number "
-                                        + backNumber + " -> onRetry");
-                                frontNumber = null;
+                            // the ID number check, when the side that just passed is the civil ID front
+                            if (KIND_ID_FRONT.equals(sentKind)) {
+                                String number = documentNumberOf(idExtractedModel);
+                                if (number == null) {
+                                    Log.d("IdBarcode", "front done: no documentNumber in the answer (not checked)");
+                                } else if (backNumber != null && !sameIdNumber(backNumber, number)) {
+                                    // the back came first and its barcode holds another number: scan the front again
+                                    Log.d("IdBarcode", "front REJECTED: documentNumber " + number + " is not the back's barcode number "
+                                            + backNumber + " -> onRetry");
+                                    frontNumber = null;
+                                    retryCount++;
+                                    start = true;
+                                    pendingReset = true;
+                                    BaseResponseDataModel.setError(EventsErrorMessages.OnBarcodeMismatchMessage);
+                                    callbackFired = true;
+                                    idCardCallback.onRetry(BaseResponseDataModel);
+                                    return;
+                                } else {
+                                    frontNumber = number;               // kept for the back (or already matches it)
+                                    Log.d("IdBarcode", "front done: documentNumber " + number
+                                            + (backNumber != null ? " = the back's barcode number" : " (the back is checked against it)"));
+                                }
+                            }
+
+                            if (Boolean.TRUE.equals(idExtractedModel.getBarcodeOcrChecked())
+                                    && Boolean.TRUE.equals(idExtractedModel.getBarcodeOcrMismatch())) {
                                 retryCount++;
                                 start = true;
-                                pendingReset = true;
                                 BaseResponseDataModel.setError(EventsErrorMessages.OnBarcodeMismatchMessage);
+                                callbackFired = true;
                                 idCardCallback.onRetry(BaseResponseDataModel);
-                                return;
                             } else {
-                                frontNumber = number;               // kept for the back (or already matches it)
-                                Log.d("IdBarcode", "front done: documentNumber " + number
-                                        + (backNumber != null ? " = the back's barcode number" : " (the back is checked against it)"));
+                                if (Objects.equals(language, Language.NON)) {
+                                    callbackFired = true;
+                                    idCardCallback.onComplete(idResponseModel, isFrontPage(), isLastPage, classifiedTemplate);
+                                } else {
+                                    LanguageTransformation translated = new LanguageTransformation(apiKey);
+                                    translated.setCallback(ScanIDCard.this);
+                                    callbackFired = true;
+                                    translated.languageTransformation(
+                                            language,
+                                            preparePropertiesToTranslate(language, idExtractedModel.getOutputProperties())
+                                    );
+                                }
+                            }
+                        } catch (Exception e) {
+                            if (!callbackFired) {
+                                try {
+                                    start = true;
+                                    BaseResponseDataModel.setError(EventsErrorMessages.OnRetryCardMessage);
+                                    idCardCallback.onRetry(BaseResponseDataModel);
+                                } catch (Exception retryError) {
+                                    Log.e("IdBarcode", "onRetry after crash also failed", retryError);
+                                }
                             }
                         }
-
-                        if(Boolean.TRUE.equals(idExtractedModel.getBarcodeOcrChecked()) && Boolean.TRUE.equals(idExtractedModel.getBarcodeOcrMismatch())){
-                            retryCount++;
-                            start = true;
-                            BaseResponseDataModel.setError(EventsErrorMessages.OnBarcodeMismatchMessage);
-                            idCardCallback.onRetry(BaseResponseDataModel);
-                        }else {
-                            if (Objects.equals(language, Language.NON)) {
-                                idCardCallback.onComplete(idResponseModel, isFrontPage(), isLastPage, classifiedTemplate);
-                            } else {
-                                LanguageTransformation translated = new LanguageTransformation(apiKey);
-                                translated.setCallback(ScanIDCard.this);
-                                translated.languageTransformation(
-                                        language,
-                                        preparePropertiesToTranslate(language, idExtractedModel.getOutputProperties())
-                                );
-                            }
-                        }
-
-
-
-
-                    } else if (eventName.equals(HubConnectionTargets.ON_RETRY)) {
+                    }else if (eventName.equals(HubConnectionTargets.ON_RETRY)) {
                         retryCount++;
                         start = true;
                         BaseResponseDataModel.setError(EventsErrorMessages.OnRetryCardMessage);
