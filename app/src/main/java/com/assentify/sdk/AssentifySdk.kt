@@ -392,7 +392,7 @@ class AssentifySdk(
                 val faceMatch = FaceMatch(
                     configModel,
                     environmentalConditions, apiKey,
-                    performActiveLivenessFace,
+                    performActiveLivenessFace ?: false,
                     showCountDown,
                 )
                 faceMatch.setStepId(stepId?.toString())

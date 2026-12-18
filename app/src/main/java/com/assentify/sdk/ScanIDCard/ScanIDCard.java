@@ -172,13 +172,25 @@ public class ScanIDCard extends CameraPreview implements RemoteProcessingCallbac
     private static final long CLASSIFY_MAX_MS = 6000;
 
     // ---- the civil extract (lebanese-civil-extract / -old): no card liveness, its QR code is read and sent ----
-    // (was ScanQr). The classifier sees the sheet -> the QR drawing + "move closer to the QR code" -> the first QR read
-    // is sent with the frame (starQrProcessing) -> the answer is read with IDExtractedModel.fromQrJsonString.
+    // (was ScanQr). The classifier sees the sheet EXTRACT_CONFIRM_HITS times in a row -> the QR drawing + "move closer
+    // to the QR code" -> the first QR read is sent (starQrProcessing) with the WHOLE sheet's photo (the frame the
+    // classifier confirmed it on) -> the answer is read with IDExtractedModel.fromQrJsonString. No QR for
+    // EXTRACT_EXIT_AFTER_MS while the classifier keeps seeing another document: it was not the extract, the side goes
+    // back to the card flow. (Same rules as the iOS ScanIDCard.)
     private static final String KIND_CIVIL_EXTRACT = "lb_civil_extract";
-    private static final float CLASSIFY_QR_MIN_CONF = 0.50f;        // the extract with a card in view (YOLO)
+    private static final float CLASSIFY_QR_MIN_CONF = 0.85f;        // the extract WITH a card box: a card is the likelier
+    // answer there, so a high bar (was 0.50)
     private static final float CLASSIFY_QR_NO_CARD_CONF = 0.70f;    // the extract without a card box (a sheet of paper)
     private static final long CLASSIFY_NO_CARD_EVERY_MS = 300;      // no card in view: classify at most this often
+    private static final int EXTRACT_CONFIRM_HITS = 3;              // classifications in a row that must say "extract"
+    private static final long EXTRACT_EXIT_AFTER_MS = 8000;         // QR mode, no QR read for this long ...
+    private static final float EXTRACT_EXIT_CONF = 0.60f;           // ... and another document seen at this confidence ...
+    private static final int EXTRACT_EXIT_HITS = 3;                 // ... this many times in a row: back to the card flow
     private long lastNoCardClassifyAt = 0;
+    private volatile int extractHits = 0;                           // classifications in a row that said "extract"
+    private long qrModeAt = 0;                                      // when the QR mode started
+    private long lastQrExitClassifyAt = 0;
+    private int notExtractHits = 0;                                 // QR mode: classifications in a row of another document
     private volatile boolean qrMode = false;                        // this side is the civil extract: read its QR
     private volatile boolean qrBusy = false;                        // a QR reading is running
     private volatile boolean qrSent = false;                        // the last upload was the QR (parse its answer so)
@@ -565,6 +577,12 @@ public class ScanIDCard extends CameraPreview implements RemoteProcessingCallbac
             // document liveness off: no card liveness, but the civil extract is still recognised and its QR read.
             // Looked for now and then while the old capture runs as before (nothing is held back for it).
             lookForExtract(normalImage);
+            if (extractHits > 0 && !qrMode) {
+                // an extract is being confirmed: the old capture must not send the sheet as a card meanwhile
+                setRectFCustomColor(environmentalConditions.getHoldHandColor(),
+                        environmentalConditions.getEnableDetect(), environmentalConditions.getEnableGuide(), start);
+                return;
+            }
         }
         if (qrMode) {                                               // the civil extract: read its QR code
             processQr(normalImage);
@@ -1098,9 +1116,17 @@ public class ScanIDCard extends CameraPreview implements RemoteProcessingCallbac
 
         String kind = DocumentClassifier.kindFor(r.label);
 
-        // the civil extract: no liveness, read its QR code instead
-        if (KIND_CIVIL_EXTRACT.equals(kind) && r.confidence >= (card ? CLASSIFY_QR_MIN_CONF : CLASSIFY_QR_NO_CARD_CONF)) {
-            enterQrMode(r + (card ? "" : " (no card box)"), frame);
+        // the civil extract: no liveness, read its QR code instead. A card box makes a card the likelier answer, so the
+        // bar is higher there; and it must be seen EXTRACT_CONFIRM_HITS times in a row, never on one frame.
+        boolean isExtract = KIND_CIVIL_EXTRACT.equals(kind)
+                && r.confidence >= (card ? CLASSIFY_QR_MIN_CONF : CLASSIFY_QR_NO_CARD_CONF);
+        if (extractConfirmed(isExtract)) {
+            enterQrMode(r + " x" + extractHits + (card ? "" : " (no card box)"), frame);
+            return;
+        }
+        if (isExtract) {                                            // not confirmed yet: no card decision on this frame
+            if (DEBUG_LOGS) Log.d("IdLivenessDebug", "classifier: " + r + " civil extract? " + extractHits + "/"
+                    + EXTRACT_CONFIRM_HITS + (card ? "" : " (no card box)"));
             return;
         }
         if (!card) return;                                          // without a card box only the extract is decided
@@ -1120,6 +1146,15 @@ public class ScanIDCard extends CameraPreview implements RemoteProcessingCallbac
             applyKind(null, "no supported card after " + CLASSIFY_MAX_MS + " ms (last " + r + ")");
         }
         // otherwise: keep trying on the next frame
+    }
+
+    /**
+     * Counts the classifications in a row that said "civil extract" (any other answer starts again from 0).
+     * true once EXTRACT_CONFIRM_HITS are reached.
+     */
+    private boolean extractConfirmed(boolean isExtract) {
+        extractHits = isExtract ? extractHits + 1 : 0;
+        return extractHits >= EXTRACT_CONFIRM_HITS;
     }
 
     /** The document classifier, once (classifierFailed: not again). */
@@ -1150,9 +1185,13 @@ public class ScanIDCard extends CameraPreview implements RemoteProcessingCallbac
             r = docClassifier.classify(ImageUtils.rotateBitmap(scaleDown(frame, ANALYSIS_LONG_EDGE), frameRotationDegrees()));
         }
         boolean card = hasFaceOrCard();
-        if (KIND_CIVIL_EXTRACT.equals(DocumentClassifier.kindFor(r.label))
-                && r.confidence >= (card ? CLASSIFY_QR_MIN_CONF : CLASSIFY_QR_NO_CARD_CONF)) {
-            enterQrMode(r + " (document liveness off" + (card ? "" : ", no card box") + ")", frame);
+        boolean isExtract = KIND_CIVIL_EXTRACT.equals(DocumentClassifier.kindFor(r.label))
+                && r.confidence >= (card ? CLASSIFY_QR_MIN_CONF : CLASSIFY_QR_NO_CARD_CONF);
+        if (extractConfirmed(isExtract)) {
+            enterQrMode(r + " x" + extractHits + " (document liveness off" + (card ? "" : ", no card box") + ")", frame);
+        } else if (isExtract && DEBUG_LOGS) {
+            Log.d("IdLivenessDebug", "classifier: " + r + " civil extract? " + extractHits + "/" + EXTRACT_CONFIRM_HITS
+                    + " (document liveness off)");
         }
     }
 
@@ -1172,6 +1211,10 @@ public class ScanIDCard extends CameraPreview implements RemoteProcessingCallbac
         backShownLayout = false;
         classifyStart = 0;
         lastNoCardClassifyAt = 0;
+        extractHits = 0;
+        notExtractHits = 0;
+        qrModeAt = 0;
+        lastQrExitClassifyAt = 0;
         if (qrMode || qrLayoutShown) {                              // the extract's QR step ends with the side
             qrMode = false;
             hideQrLayout();
@@ -1194,6 +1237,10 @@ public class ScanIDCard extends CameraPreview implements RemoteProcessingCallbac
         kindDecided = true;
         qrMode = true;
         qrBusy = false;
+        qrModeAt = SystemClock.elapsedRealtime();
+        notExtractHits = 0;
+        lastQrExitClassifyAt = 0;
+        extractHits = 0;
         Log.d("IdLiveness", "card: " + why + " -> civil extract: read its QR code (no local liveness)");
         showQrLayout();
         hint(IdLivenessInstruction.SCAN_QR);                        // "move closer to the QR code"
@@ -1206,7 +1253,9 @@ public class ScanIDCard extends CameraPreview implements RemoteProcessingCallbac
     private void processQr(Bitmap normalImage) {
         setRectFCustomColor(environmentalConditions.getHoldHandColor(), environmentalConditions.getEnableDetect(),
                 environmentalConditions.getEnableGuide(), start && !qrLayoutShown);   // the QR drawing replaces the frame
-        if (!start || qrBusy) return;
+        if (!start) return;
+        if (checkQrExit(normalImage)) return;                       // not the extract after all: back to the card flow
+        if (qrBusy) return;
         if (qrLayoutShown) hint(IdLivenessInstruction.SCAN_QR);     // (sent once; hint() skips repeats)
         if (qrScanner == null) qrScanner = BarcodeScanning.getClient();
         qrBusy = true;
@@ -1248,6 +1297,35 @@ public class ScanIDCard extends CameraPreview implements RemoteProcessingCallbac
                     qrBusy = false;
                 })
                 .addOnFailureListener(e -> qrBusy = false);
+    }
+
+    /**
+     * QR mode with no QR read for EXTRACT_EXIT_AFTER_MS: the classifier looks again (every CLASSIFY_NO_CARD_EVERY_MS).
+     * Another document at EXTRACT_EXIT_CONF, EXTRACT_EXIT_HITS times in a row: it was not the extract. The QR step ends
+     * and this side starts again on the card flow (the classifier decides again). true: the QR mode was left.
+     * A QR reading still running is ignored afterwards (its listener checks qrMode).
+     */
+    private boolean checkQrExit(Bitmap frame) {
+        long now = SystemClock.elapsedRealtime();
+        if (qrModeAt == 0 || now - qrModeAt < EXTRACT_EXIT_AFTER_MS) return false;
+        if (now - lastQrExitClassifyAt < CLASSIFY_NO_CARD_EVERY_MS) return false;
+        lastQrExitClassifyAt = now;
+        DocumentClassifier.Result r;
+        synchronized (finderLock) {
+            if (finderClosed || docClassifier == null) return false;
+            r = docClassifier.classify(ImageUtils.rotateBitmap(scaleDown(frame, ANALYSIS_LONG_EDGE), frameRotationDegrees()));
+        }
+        boolean other = !KIND_CIVIL_EXTRACT.equals(DocumentClassifier.kindFor(r.label))
+                && r.confidence >= EXTRACT_EXIT_CONF;
+        notExtractHits = other ? notExtractHits + 1 : 0;
+        if (DEBUG_LOGS) Log.d("IdLivenessDebug", "civil extract: no QR after " + (now - qrModeAt) + " ms, classifier "
+                + r + " other=" + other + " " + notExtractHits + "/" + EXTRACT_EXIT_HITS);
+        if (notExtractHits < EXTRACT_EXIT_HITS) return false;
+        Log.d("IdLiveness", "civil extract: no QR after " + (now - qrModeAt) + " ms and the classifier sees " + r
+                + ": not the extract -> card flow");
+        resetKind();                                                // qrMode off, the QR drawing removed, decide again
+        hint(IdLivenessInstruction.PLACE_CARD);
+        return true;
     }
 
     private void showQrLayout() {
@@ -2521,7 +2599,7 @@ public class ScanIDCard extends CameraPreview implements RemoteProcessingCallbac
 
     private void interrupt() {
         if (qrLayoutShown) hideQrLayout();                          // the extract's QR step (also with the liveness off)
-        if (qrMode) pendingReset = true;                            // it starts again after the background
+        if (qrMode || extractHits > 0) pendingReset = true;         // the extract starts again after the background
         if (cfg == null) return;
         try {
             setTorch(false);
