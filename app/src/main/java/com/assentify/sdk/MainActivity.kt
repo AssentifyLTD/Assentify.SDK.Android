@@ -102,7 +102,7 @@ class MainActivity : AppCompatActivity(), AssentifySdkCallback, FlowCallBack {
 
 
 
-        etApiKey.setText("QwWzzKOYLkDzCLJ9lENlgvRQ1kmkKDv76KbJ9sPfr9Joxwj2DUuzC7htaZP89RqzgB9i9lHc4IpYOA7g")
+        etApiKey.setText("Nyrgp1NSQ0xY5gpvyz0EG6hhu8x1TpN9sRDVlKelq8ei49bV07KTYDcaWUsUL7Dqalpa3pxBOX211Ase9JDg")
         //etApiKey.setText("slyPlwwqBXZx5n4kaUW3H86vw8T9XXmjTddazuC5fPpyaMAJyuLQv81D1rHXrZwyVgTPdiXpFMnvD0Ud8nAw")
         //etApiKey.setText("wzSw2ebGUF1H3mMt7CmjKz8ob5TuEV4UdvKhOUMKy2XcsVnIeKYmqdG5TdgFnaLn3JUXPdS5pUIo3gt2rAhCQ")
 
@@ -219,7 +219,7 @@ class MainActivity : AppCompatActivity(), AssentifySdkCallback, FlowCallBack {
                 );
                 assentifySdk = AssentifySdk(
                     apiKey = config.apiKey,
-                    configFileName =  "Mint",
+                    configFileName =  "Signature",
                     // processJsonConfigFile = path!!,
                     environmentalConditions = environmentalConditions,
                     assentifySdkCallback = this,
@@ -247,8 +247,8 @@ class MainActivity : AppCompatActivity(), AssentifySdkCallback, FlowCallBack {
         runOnUiThread {
             /** INIT FLOW **/
             val customProperties: MutableMap<String, String> = mutableMapOf()
-            customProperties.put("PhoneNumber", "+96176733111")
-            customProperties.put("email", "tariq.alskran@gmail.com")
+            customProperties.put("first_name", "FFF")
+            customProperties.put("last_name", "LL")
             customProperties.put("city", "ANSAR")
 
 
