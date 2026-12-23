@@ -1,6 +1,7 @@
 package com.assentify.sdk.CheckEnvironment
 
 
+import android.content.Context
 import android.os.Build
 import com.assentify.sdk.ContextAware.ContextAwareSigningCallback
 import com.assentify.sdk.RemoteClient.Models.ConfigModel
@@ -13,6 +14,7 @@ import com.assentify.sdk.RemoteClient.Models.SignatureRequestModel
 import com.assentify.sdk.RemoteClient.Models.SignatureResponseModel
 import com.assentify.sdk.RemoteClient.Models.VerifyOtpRequestOtpModel
 import com.assentify.sdk.RemoteClient.RemoteClient.remoteSigningService
+import com.assentify.sdk.logging.BugsnagObject
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
@@ -23,7 +25,8 @@ class ContextAwareSigning(
     private val interaction: String,
     private val stepID: Int,
     private val configModel: ConfigModel,
-    private val apiKey: String
+    private val apiKey: String,
+    private val activityContext: Context,
 ) {
 
 
@@ -31,6 +34,8 @@ class ContextAwareSigning(
 
     init {
         getContextAwareSigningStepFromConfigFile()
+        BugsnagObject.initialize(activityContext, configModel)
+
     }
 
 

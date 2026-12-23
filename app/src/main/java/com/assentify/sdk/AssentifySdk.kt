@@ -409,6 +409,7 @@ class AssentifySdk(
     fun startContextAwareSigning(
         contextAwareSigningCallback: ContextAwareSigningCallback,
         stepId: Int? = null,
+        activityContext: Context,
     ): ContextAwareSigning {
         if (isKeyValid) {
             return ContextAwareSigning(
@@ -417,7 +418,8 @@ class AssentifySdk(
                 configModel!!.instanceHash,
                 stepId!!,
                 configModel!!,
-                apiKey!!
+                apiKey!!,
+                activityContext
             )
         } else {
             throw Exception("Invalid Keys")

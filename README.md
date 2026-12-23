@@ -39,6 +39,9 @@ dependencies {
 
 ## Versions
 
+***1.0.0-Beta.84***
+1. *Context Aware Step Improvements*
+
 ***1.0.0-Beta.83***
 1. *Context Aware Step Improvements*
    
