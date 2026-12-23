@@ -210,7 +210,8 @@ class MultipleFilesContextAwareStepActivity : FragmentActivity(), ContextAwareSi
 
         contextAwareSigning = assentifySdk.startContextAwareSigning(
             this,
-            FlowController.getCurrentStep()!!.stepDefinition!!.stepId
+            FlowController.getCurrentStep()!!.stepDefinition!!.stepId,
+            this
         )
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
