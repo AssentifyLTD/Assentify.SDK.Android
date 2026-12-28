@@ -6,12 +6,10 @@
 
 ## Example
 
-[To run the example project](https://github.com/AssentifyLTD/Assentify.Android.Demo)
-
 
 ## Documentation
 
-[Assentify Sdk Documentation](https://drive.google.com/file/d/1llJQMEqPqebJg3xFqHTdAd2qRILBBLId/view?usp=sharing)
+[Assentify Sdk Documentation](https://drive.google.com/drive/folders/1kqWIFawmuykggD5oJR9gp_sYwXGCHZVv)
 
 ## Installation
 
