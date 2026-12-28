@@ -6,12 +6,10 @@
 
 ## Example
 
-[To run the example project](https://github.com/AssentifyLTD/Assentify.Android.Demo)
-
 
 ## Documentation
 
-[Assentify Sdk Documentation](https://drive.google.com/file/d/1llJQMEqPqebJg3xFqHTdAd2qRILBBLId/view?usp=sharing)
+[Assentify Sdk Documentation](https://drive.google.com/drive/folders/1kqWIFawmuykggD5oJR9gp_sYwXGCHZVv)
 
 ## Installation
 
@@ -38,6 +36,9 @@ dependencies {
 ```
 
 ## Versions
+
+# Assentify SDK 1.0.0
+We are pleased to announce the release of **Assentify SDK 1.0.0**, which combines the SDK's established features with a series of new enhancements.
 
 ***1.0.0-Beta.84***
 1. *Context Aware Step Improvements*
