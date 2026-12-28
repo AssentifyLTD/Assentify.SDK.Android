@@ -39,6 +39,9 @@ dependencies {
 
 ## Versions
 
+# Assentify SDK 1.0.0
+We are pleased to announce the release of **Assentify SDK 1.0.0**, which combines the SDK's established features with a series of new enhancements.
+
 ***1.0.0-Beta.84***
 1. *Context Aware Step Improvements*
 
