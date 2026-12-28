@@ -3,6 +3,7 @@ package com.assentify.sdk.CheckEnvironment
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import com.assentify.sdk.ContextAware.ContextAwareSigningCallback
 import com.assentify.sdk.RemoteClient.Models.ConfigModel
 import com.assentify.sdk.RemoteClient.Models.ContextAwareSigningModel
@@ -88,6 +89,9 @@ class ContextAwareSigning(
         stepDefinitions.forEach {
             if (it.stepId == this.stepID) {
                 val mappings = it.mappings
+                it.mappings!!.forEach { mm ->
+                    Log.e("mappings",mm.displayName)
+                }
                 contextAwareSigningCallback.onHasTokens(templateId,mappings!!,contextAwareSigningModel);
             }
         }
